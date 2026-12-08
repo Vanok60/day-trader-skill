@@ -1,0 +1,6 @@
+{"account":"demo","statusCode":200,"accountCurrency":"USD","timestamp":"2026-12-07T15:30:00Z",
+ "totals":{"totalValue":5412.5,"availableCash":3700.0,"frozenCash":0,"balance":3700.0,"unrealizedPnl":12.5,"usedMargin":1700.0},
+ "holdings":[
+  {"market":{"instrumentId":1111,"symbol":"TSLA","name":"Tesla Motors, Inc."},"invested":1456.0,"value":1468.5,"pnl":12.5,"pnlPercent":0.86,"units":4.0,"avgOpenRate":364.0,"avgLeverage":1,"exposure":1468.5,"ordersExist":false,"hasLongAndShort":false,"currentRate":367.125,"positionCount":1},
+  {"market":{"instrumentId":28,"symbol":"NSDQ100","name":"NASDAQ100 Index (Non Expiry)"},"invested":244.0,"value":244.0,"pnl":0,"pnlPercent":0,"units":0.184,"avgOpenRate":26500.0,"avgLeverage":20,"exposure":4880.0,"ordersExist":false,"hasLongAndShort":false,"currentRate":26520.0,"positionCount":1}],
+ "page":{"instrumentCount":2,"returned":2,"omitted":0,"complete":true,"asOf":"2026-12-07T15:30:00Z"},"pendingOrders":[]}

@@ -3,7 +3,8 @@
 
 Reads the proposed orders (trader/orders.json) and checks every one against
 your rules (trader/config.json), your account (trader/portfolio.json),
-prices (trader/prices.json) and what was placed today (trader/state/broker.json).
+prices (trader/prices.json), what was placed today (trader/state/broker.json)
+and, if you trade on eToro, what you did there today (trader/state/etoro.json).
 Each order gets PASS or BLOCK with the reasons. Orders are checked in file
 order as if each PASS had filled, so buys that are fine one by one but break
 a limit together are caught.
@@ -370,11 +371,14 @@ def day_trades(state, today):
 
 # ---------------------------------------------------------------- the check
 
-def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=None, price_times=None):
+def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=None, price_times=None,
+          outside=None):
     """Pure function. Returns {"results": [...], "pass": n, "block": n, "warnings": [...]}.
 
     now          naive UTC (default: the real clock); its New York date is "today"
-    price_times  {SYM: naive UTC time of that price}; None = every price counts as fresh"""
+    price_times  {SYM: naive UTC time of that price}; None = every price counts as fresh
+    outside      trades made outside trader-broker today (trader/state/etoro.json from
+                 trader-broker/etoro.py): its entries and loss_used count toward the daily limits"""
     c = dict(DEFAULTS)
     c.update(cfg or {})
     prices = {str(k).upper(): float(v) for k, v in (prices or {}).items() if _f(v)}
@@ -394,6 +398,17 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                             "the daily loss" % (r.get("side"), r.get("symbol")))
         else:
             loss_today += ml
+    n_entries = len(entries_today)
+    if isinstance(outside, dict) and outside.get("date") == today:
+        n_entries += int(outside.get("entries") or 0)
+        count_today += int(outside.get("entries") or 0)
+        loss_today += _f(outside.get("loss_used")) or 0.0
+        top_warn.append("counted %s trade(s) and %s of losses made on %s today (%s)"
+                        % (int(outside.get("entries") or 0), money(_f(outside.get("loss_used")) or 0),
+                           outside.get("broker") or "the broker", outside.get("file") or "outside trader-broker"))
+    elif isinstance(outside, dict) and outside.get("date"):
+        top_warn.append("%s's file is from %s, not today: not counted. Refresh it (etoro.py today --write)"
+                        % (outside.get("broker") or "the broker", outside.get("date")))
     placed_keys = {(str(r.get("symbol", "")).upper(), r.get("side")) for r in done_today}
     win_reasons, win_warns = window_check(now_et, c)
     pdt_n, pdt_list = day_trades(state, today) if c.get("pdt_guard") else (0, [])
@@ -620,9 +635,9 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                                  "daily loss limit" % (money(used), money(max_loss), money(used + max_loss),
                                                        money(daily)))
             cap_t = int(c.get("max_trades_per_day") or 0)
-            if cap_t and len(entries_today) + batch_entries >= cap_t:
+            if cap_t and n_entries + batch_entries >= cap_t:
                 later.append("trades: %d entries placed today plus %d passed earlier in this batch, your limit "
-                             "is %d a day" % (len(entries_today), batch_entries, cap_t))
+                             "is %d a day" % (n_entries, batch_entries, cap_t))
             later.extend(win_reasons)
             if c.get("pdt_guard") and pdt_n >= 3:
                 later.append("pdt: %d day trades in the last 5 business days (%s); a 4th trips the "
@@ -639,7 +654,7 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
                                (" (min %s)" % _num(c["min_reward_risk"])) if _f(c.get("min_reward_risk")) else ""))
             if daily or cap_t:
                 info.append("today before this: %d of %s trades, %s of %s daily loss"
-                            % (len(entries_today) + batch_entries, cap_t or "unlimited",
+                            % (n_entries + batch_entries, cap_t or "unlimited",
                                money(loss_today + batch_loss), money(daily) if daily else "no limit on"))
 
         # duplicates and the daily order limit
@@ -700,7 +715,7 @@ def check(orders, cfg, portfolio=None, prices=None, state=None, today=None, now=
         "block": sum(1 for r in results if r["verdict"] == "BLOCK"),
         "warnings": top_warn,
         "cash_after": round(acct["cash"], 2),
-        "today": {"orders_placed": count_today, "entries_placed": len(entries_today),
+        "today": {"orders_placed": count_today, "entries_placed": n_entries,
                   "loss_at_risk": round(loss_today, 2), "day_trades_5d": pdt_n if c.get("pdt_guard") else None},
     }
 
@@ -773,6 +788,8 @@ def main(argv=None):
                     help="your account; if missing, a fresh account funded with the budget")
     ap.add_argument("--prices", default="trader/prices.json")
     ap.add_argument("--state", default="trader/state/broker.json", help="what trader-broker placed today")
+    ap.add_argument("--outside", default="trader/state/etoro.json",
+                    help="trades made outside trader-broker today (trader-broker/etoro.py today --write)")
     ap.add_argument("--now", help="pretend it is this New York time, e.g. \"2026-10-19 10:15\"")
     ap.add_argument("--today", help="YYYY-MM-DD (default: today in New York)")
     ap.add_argument("--out", default="trader/state/risk.json", help="where the verdicts are recorded")
@@ -792,7 +809,10 @@ def main(argv=None):
         pdoc = read_json(a.prices, "prices", required=False) or {}
         prices, times = load_prices(pdoc)
         state = read_json(a.state, "broker state", required=False)
-        res = check(orders, cfg, portfolio, prices, state, a.today, now, times)
+        outside = read_json(a.outside, "outside trades", required=False)
+        if isinstance(outside, dict):
+            outside.setdefault("file", a.outside)
+        res = check(orders, cfg, portfolio, prices, state, a.today, now, times, outside)
         if pdoc.get("as_of"):
             res["prices_as_of"] = pdoc["as_of"]
         if not a.no_write:

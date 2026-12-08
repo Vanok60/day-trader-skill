@@ -44,6 +44,7 @@ python3 "${CLAUDE_SKILL_DIR}/check.py" --now "2026-10-19 10:15"  # pin the clock
 | `trader/portfolio.json` | cash and holdings; if missing, a fresh account funded with the budget |
 | `trader/prices.json` | a fresh price raises the entry it measures risk from; also values holdings |
 | `trader/state/broker.json` | what was placed today: duplicates, trades per day, daily loss, day trades |
+| `trader/state/etoro.json` | eToro only (trader-broker `etoro.py today`): trades and losses made there today, counted in trades per day and daily loss. A file from another day is ignored |
 | `trader/state/risk.json` | the verdicts it writes, with a fingerprint of each exact order |
 
 ## Entries and exits
