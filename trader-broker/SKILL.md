@@ -10,10 +10,12 @@ description: >-
   and logs each trade's max loss so trader-risk can hold the daily limit.
   Covers setting up Alpaca's official MCP server in Claude Desktop (paper by
   default, keys in env vars, never in chat), the Interactive Brokers
-  connector, and setting order tools to "Needs approval". Use when the user
+  connector, reading an eToro account through eToro's read-only connector
+  (real cash, holdings and today's trades for trader-budget and trader-risk),
+  and setting order tools to "Needs approval". Use when the user
   says "place the order", "buy it", "execute", "send it to my broker",
-  "close my position", "flatten", "get me out", "connect Alpaca", "set up
-  paper trading", or after /trader-risk passes.
+  "close my position", "flatten", "get me out", "connect Alpaca", "connect eToro",
+  "sync my eToro", "set up paper trading", or after /trader-risk passes.
 argument-hint: "[order number]"
 ---
 
@@ -54,6 +56,7 @@ is a real yes for that order, builds the flatten ticket, and keeps the log in
 | `trader/state/broker.json` | every yes, no, placed, failed and filled, with each entry's max loss |
 | `trader/portfolio.json` | cash and shares, updated by `fill` and by `result --filled-qty` |
 | `trader/plan.json` | the flat-by time for `flatten` |
+| `trader/state/etoro.json` | eToro only: today's trades and losses there, which trader-risk counts (`etoro.py today`) |
 
 ## Setup A: Alpaca (official MCP server, Claude Desktop)
 
@@ -135,6 +138,51 @@ submits orders directly to the market. So with IBKR the final yes happens in
 IBKR as well. Set `"broker": "ibkr"` in `trader/config.json`. Set its tools
 that draft orders to Needs approval too.
 
+## Setup C: eToro (read only)
+
+eToro's connector for Claude reads the account and has **no write tool**: it
+cannot place, change or close anything. So with eToro this skill never sends
+an order. The user places it in the eToro app themselves, from the ticket.
+What the connector gives the pack is the real account, so trader-budget sizes
+against real cash and trader-risk counts the trades already made today.
+
+Set `"broker": "etoro"` in `trader/config.json`. The account must be in USD:
+`etoro.py` refuses any other currency rather than convert it. `"paper": true`
+means read the eToro **demo** account (`account: "demo"` on every call);
+`"paper": false` means the real one.
+
+Before trader-budget, sync the account:
+
+1. Call `get-my-portfolio-summary` with the default arguments (no `limit`,
+   `includeLogos` false, `includeCopiedTraders` false) and save the answer,
+   verbatim, to `trader/etoro/summary.json`.
+2. `python3 "${CLAUDE_SKILL_DIR}/etoro.py" portfolio trader/etoro/summary.json --write`
+   writes `trader/portfolio.json` (available cash, one position per holding
+   with its invested amount as the cost) and adds the current rates to
+   `trader/prices.json`. A leveraged holding is flagged: its cost is the
+   margin, its exposure is larger.
+
+Before trader-risk, count today:
+
+3. Call `get-my-trading-history` (a `minDate` of yesterday is enough) and
+   `get-my-positions-and-orders`, and save both answers to
+   `trader/etoro/history.json` and `trader/etoro/positions.json`.
+4. `python3 "${CLAUDE_SKILL_DIR}/etoro.py" today trader/etoro/history.json --positions trader/etoro/positions.json --write`
+   writes `trader/state/etoro.json`: the trades opened today, the losses taken
+   today (wins never offset them) and the loss at risk on today's open stops.
+   trader-risk reads it and counts them in `max_trades_per_day` and
+   `max_daily_loss_usd`. It prints "STOP for today" and exits 3 when a limit
+   is already used up: tell the user, and size nothing more today.
+
+Then, for each order: trader-risk must PASS it and the user must say yes, as
+in the steps below, but instead of calling a tool, show the ticket's plain
+line and ask the user to place it in eToro with the same stop and target.
+Never record it as placed yourself: the next `etoro.py today` sees it.
+
+If a call answers with `statusCode` other than 200, or `error`, the account
+could not be read: say so, and do not write any file from it. A failed read
+is never a zero balance.
+
 ## Steps: the entry
 
 1. `ticket.py show`. Only READY tickets go to the user. A ticket that is NOT
@@ -196,6 +244,7 @@ buttons: Allow once, Deny. Allow once sends it to the paper account. The
 - Never places an order without all three gates, and never two orders on one yes.
 - Never places orders from a scheduled or background task: nobody is there to say yes.
 - Never asks for, reads, stores or repeats API keys or passwords.
+- Never places, changes or closes anything on eToro: its connector is read only, and so is this skill there.
 - Never switches `ALPACA_PAPER_TRADE` or `"paper"` to live. The user does that themselves.
 - Never calls `close_all_positions`, `cancel_all_orders`, option or crypto order tools on its own.
 - Never promises a fill price: a market order and a stop fill at whatever the market gives.

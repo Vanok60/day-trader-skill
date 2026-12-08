@@ -1,0 +1,6 @@
+{"account":"demo","statusCode":200,"accountCurrency":"USD","timestamp":"2026-12-07T17:00:00Z",
+ "direct":{"positions":[
+  {"positionId":903,"market":{"instrumentId":1111,"symbol":"TSLA"},"direction":"long","leverage":1,"openTime":"2026-12-07T15:20:00Z","openRate":364.0,"currentRate":367.125,"units":4.0,"invested":1456.0,"pnl":12.5,"pnlPercent":0.86,"stopLossRate":358.0,"takeProfitRate":376.0},
+  {"positionId":700,"market":{"instrumentId":1388,"symbol":"TTWO"},"direction":"long","leverage":1,"openTime":"2025-11-10T01:06:18.613","openRate":239.73,"currentRate":231,"units":0.485629,"invested":116.42,"pnl":-4.24,"pnlPercent":-3.64,"stopLossRate":0.0001,"takeProfitRate":0.0001}],
+  "positionCount":2,"orders":[]},
+ "page":{"total":2,"returned":2,"omitted":0,"complete":true},"mirrors":[]}
